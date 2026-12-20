@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Kartu Presensi Ustadzah — ABATA & BINA MADINA</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Library untuk convert 1 kartu ke gambar PNG -->
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
   <style>
     body {
@@ -18,10 +20,29 @@
       break-inside: avoid;
       page-break-inside: avoid;
     }
+
+    /* Aturan Print / Save as PDF */
     @media print {
       .no-print { display: none !important; }
       body { background: #fff !important; padding: 0 !important; }
       .id-card { box-shadow: none !important; border: 2px solid #059669 !important; }
+
+      /* Mode cetak SATU kartu saja */
+      body.print-single .card-wrapper { display: none !important; }
+      body.print-single .card-wrapper.is-selected {
+        display: flex !important;
+        justify-content: center;
+        align-items: center;
+        width: 100% !important;
+        margin: 0 auto !important;
+        padding-top: 20px;
+      }
+      body.print-single #grid-kartu {
+        display: block !important;
+      }
+      body.print-single .card-wrapper.is-selected .id-card {
+        width: 340px !important;
+      }
     }
   </style>
 </head>
@@ -37,9 +58,9 @@
       <div class="flex flex-wrap gap-2">
         <input type="text" id="cari" oninput="filterKartu()" placeholder="Cari nama..."
                class="px-3 py-2 border-2 border-purple-300 rounded-xl text-sm focus:outline-none focus:border-purple-600" />
-        <button onclick="window.print()"
+        <button onclick="cetakSemua()"
                 class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-sm">
-          🖨️ Cetak / Simpan PDF
+          🖨️ Cetak Semua
         </button>
       </div>
     </div>
@@ -74,6 +95,59 @@
       renderKartu(hasil);
     }
 
+    // 1. Cetak / Save PDF SEMUA kartu
+    function cetakSemua() {
+      document.body.classList.remove("print-single");
+      document.querySelectorAll(".card-wrapper").forEach(el => el.classList.remove("is-selected"));
+      window.print();
+    }
+
+    // 2. Cetak / Save PDF SATU kartu saja
+    function cetakSatu(idx) {
+      document.querySelectorAll(".card-wrapper").forEach(el => el.classList.remove("is-selected"));
+      const target = document.getElementById(`wrap-${idx}`);
+      if (!target) return;
+
+      target.classList.add("is-selected");
+      document.body.classList.add("print-single");
+      window.print();
+
+      // Kembalikan tampilan normal setelah selesai print/cancel
+      setTimeout(() => {
+        document.body.classList.remove("print-single");
+        target.classList.remove("is-selected");
+      }, 300);
+    }
+
+    // 3. Download SATU kartu sebagai gambar PNG
+    async function downloadPNG(idx, namaFile) {
+      const cardEl = document.getElementById(`card-${idx}`);
+      if (!cardEl) return;
+
+      const btn = document.getElementById(`btn-png-${idx}`);
+      const teksAsli = btn.innerHTML;
+      btn.innerHTML = "⏳ Proses...";
+      btn.disabled = true;
+
+      try {
+        const canvas = await html2canvas(cardEl, {
+          scale: 3, // tajam / HD
+          useCORS: true,
+          backgroundColor: "#ffffff"
+        });
+        const link = document.createElement("a");
+        const cleanName = namaFile.replace(/[^a-zA-Z0-9\s]/g, "").trim().replace(/\s+/g, "_");
+        link.download = `Kartu_Presensi_${cleanName}.png`;
+        link.href = canvas.toDataURL("image/png");
+        link.click();
+      } catch (err) {
+        alert("Gagal membuat gambar: " + err.message);
+      } finally {
+        btn.innerHTML = teksAsli;
+        btn.disabled = false;
+      }
+    }
+
     function renderKartu(list) {
       const grid = document.getElementById("grid-kartu");
       if (list.length === 0) {
@@ -81,36 +155,52 @@
         return;
       }
 
-      grid.innerHTML = list.map(k => {
+      grid.innerHTML = list.map((k, idx) => {
         const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(k.dataQR)}`;
+        const safeName = k.nama.replace(/'/g, "\\'");
         return `
-          <div class="id-card overflow-hidden border-2 border-emerald-200 flex flex-col items-center text-center">
-            <!-- Header Kartu -->
-            <div class="w-full bg-emerald-600 text-white py-3 px-4">
-              <div class="text-xs font-bold tracking-wide text-amber-200">KARTU PRESENSI HARIAN</div>
-              <div class="text-sm font-extrabold">TPA/KBIT ABATA &amp; TKIT BINA MADINA</div>
+          <div id="wrap-${idx}" class="card-wrapper flex flex-col gap-2">
+            <!-- Area Kartu yang akan dicetak / didownload -->
+            <div id="card-${idx}" class="id-card overflow-hidden border-2 border-emerald-200 flex flex-col items-center text-center w-full">
+              <!-- Header Kartu -->
+              <div class="w-full bg-emerald-600 text-white py-3 px-4">
+                <div class="text-xs font-bold tracking-wide text-amber-200">KARTU PRESENSI HARIAN</div>
+                <div class="text-sm font-extrabold">TPA/KBIT ABATA &amp; TKIT BINA MADINA</div>
+              </div>
+
+              <!-- Logo -->
+              <img src="logo-yayasan.jpg" alt="Logo"
+                   class="w-4/5 h-12 object-contain mt-3"
+                   onerror="this.style.display='none'" />
+
+              <!-- QR Code (crossorigin wajib untuk download PNG) -->
+              <div class="p-3 mt-2 bg-white border-4 border-purple-200 rounded-2xl">
+                <img src="${qrUrl}" crossorigin="anonymous" alt="QR ${k.nama}" class="w-44 h-44 object-contain" />
+              </div>
+
+              <!-- Nama & Jabatan -->
+              <div class="px-4 py-4 w-full">
+                <h2 class="text-lg font-extrabold text-gray-900 leading-snug">${k.nama}</h2>
+                <span class="inline-block mt-2 px-4 py-1 rounded-full text-sm font-bold bg-pink-100 text-pink-800 border border-pink-300">
+                  ${k.jabatan || k.status}
+                </span>
+              </div>
+
+              <!-- Strip Bawah -->
+              <div class="w-full h-2.5 bg-gradient-to-r from-emerald-500 via-amber-400 to-purple-600"></div>
             </div>
 
-            <!-- Logo -->
-            <img src="logo-yayasan.jpg" alt="Logo"
-                 class="w-4/5 h-12 object-contain mt-3"
-                 onerror="this.style.display='none'" />
-
-            <!-- QR Code -->
-            <div class="p-3 mt-2 bg-white border-4 border-purple-200 rounded-2xl">
-              <img src="${qrUrl}" alt="QR ${k.nama}" class="w-44 h-44 object-contain" />
+            <!-- Tombol Aksi Khusus 1 Kartu (tidak ikut tercetak) -->
+            <div class="no-print flex gap-2">
+              <button onclick="cetakSatu(${idx})"
+                      class="flex-1 bg-purple-600 hover:bg-purple-700 text-white font-bold py-2 px-3 rounded-xl text-sm shadow">
+                🖨️ Cetak / PDF
+              </button>
+              <button id="btn-png-${idx}" onclick="downloadPNG(${idx}, '${safeName}')"
+                      class="flex-1 bg-amber-500 hover:bg-amber-600 text-white font-bold py-2 px-3 rounded-xl text-sm shadow">
+                ⬇️ Simpan PNG
+              </button>
             </div>
-
-            <!-- Nama & Jabatan -->
-            <div class="px-4 py-4 w-full">
-              <h2 class="text-lg font-extrabold text-gray-900 leading-snug">${k.nama}</h2>
-              <span class="inline-block mt-2 px-4 py-1 rounded-full text-sm font-bold bg-pink-100 text-pink-800 border border-pink-300">
-                ${k.jabatan || k.status}
-              </span>
-            </div>
-
-            <!-- Strip Bawah -->
-            <div class="w-full h-2.5 bg-gradient-to-r from-emerald-500 via-amber-400 to-purple-600"></div>
           </div>
         `;
       }).join("");
