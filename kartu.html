@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kartu Presensi Ustadzah — ABATA & BINA MADINA</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Nunito', sans-serif;
+      background: linear-gradient(135deg, #f0fdf4 0%, #fefce8 35%, #fdf2f8 70%, #f5f3ff 100%);
+    }
+    .id-card {
+      background: #ffffff;
+      border-radius: 20px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.08);
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff !important; padding: 0 !important; }
+      .id-card { box-shadow: none !important; border: 2px solid #059669 !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen p-4 md:p-6">
+
+  <div class="max-w-6xl mx-auto space-y-6">
+    <!-- Toolbar Atas -->
+    <div class="no-print bg-white rounded-2xl shadow p-4 flex flex-wrap items-center justify-between gap-3 border-t-4 border-emerald-500">
+      <div>
+        <h1 class="text-xl font-extrabold text-emerald-800">🪪 Kartu Presensi Elektronik Ustadzah</h1>
+        <p id="info" class="text-sm text-gray-500">Memuat data dari tab DataQR...</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <input type="text" id="cari" oninput="filterKartu()" placeholder="Cari nama..."
+               class="px-3 py-2 border-2 border-purple-300 rounded-xl text-sm focus:outline-none focus:border-purple-600" />
+        <button onclick="window.print()"
+                class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-sm">
+          🖨️ Cetak / Simpan PDF
+        </button>
+      </div>
+    </div>
+
+    <!-- Grid Kartu -->
+    <div id="grid-kartu" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+  </div>
+
+  <script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbxssKcFJdes2x3iXBXo16AfbbueVKgPMX9S-dazjlnh3KSgoeednAZDwRWjNbtV7sFc/exec";
+    let semuaKartu = [];
+
+    async function muatKartu() {
+      try {
+        const res = await fetch(API_URL + "?action=cards");
+        const json = await res.json();
+        if (json.status !== "success") throw new Error(json.message);
+
+        semuaKartu = json.data || [];
+        document.getElementById("info").textContent = `${semuaKartu.length} kartu siap digunakan`;
+        renderKartu(semuaKartu);
+      } catch (err) {
+        document.getElementById("info").textContent = "Gagal memuat: " + err.message;
+      }
+    }
+
+    function filterKartu() {
+      const q = document.getElementById("cari").value.toLowerCase().trim();
+      const hasil = semuaKartu.filter(k =>
+        k.nama.toLowerCase().includes(q) || k.jabatan.toLowerCase().includes(q)
+      );
+      renderKartu(hasil);
+    }
+
+    function renderKartu(list) {
+      const grid = document.getElementById("grid-kartu");
+      if (list.length === 0) {
+        grid.innerHTML = `<p class="col-span-full text-center text-gray-500 font-bold py-10">Data tidak ditemukan.</p>`;
+        return;
+      }
+
+      grid.innerHTML = list.map(k => {
+        const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(k.dataQR)}`;
+        return `
+          <div class="id-card overflow-hidden border-2 border-emerald-200 flex flex-col items-center text-center">
+            <!-- Header Kartu -->
+            <div class="w-full bg-emerald-600 text-white py-3 px-4">
+              <div class="text-xs font-bold tracking-wide text-amber-200">KARTU PRESENSI HARIAN</div>
+              <div class="text-sm font-extrabold">TPA/KBIT ABATA &amp; TKIT BINA MADINA</div>
+            </div>
+
+            <!-- Logo -->
+            <img src="logo-yayasan.jpg" alt="Logo"
+                 class="w-4/5 h-12 object-contain mt-3"
+                 onerror="this.style.display='none'" />
+
+            <!-- QR Code -->
+            <div class="p-3 mt-2 bg-white border-4 border-purple-200 rounded-2xl">
+              <img src="${qrUrl}" alt="QR ${k.nama}" class="w-44 h-44 object-contain" />
+            </div>
+
+            <!-- Nama & Jabatan -->
+            <div class="px-4 py-4 w-full">
+              <h2 class="text-lg font-extrabold text-gray-900 leading-snug">${k.nama}</h2>
+              <span class="inline-block mt-2 px-4 py-1 rounded-full text-sm font-bold bg-pink-100 text-pink-800 border border-pink-300">
+                ${k.jabatan || k.status}
+              </span>
+            </div>
+
+            <!-- Strip Bawah -->
+            <div class="w-full h-2.5 bg-gradient-to-r from-emerald-500 via-amber-400 to-purple-600"></div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    muatKartu();
+  </script>
+</body>
+</html>
