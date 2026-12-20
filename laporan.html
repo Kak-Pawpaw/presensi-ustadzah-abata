@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Laporan Presensi Ustadzah — TPA/KBIT ABATA & TKIT BINA MADINA</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Nunito', sans-serif;
+      background: linear-gradient(135deg, #f0fdf4 0%, #fefce8 35%, #fdf2f8 70%, #f5f3ff 100%);
+      color: #1f2937;
+    }
+    .card {
+      background: #ffffff;
+      border-radius: 18px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+    }
+    .btn-action {
+      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+    .btn-action:active {
+      transform: scale(0.97);
+    }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff !important; }
+      .card { box-shadow: none !important; border: 1px solid #d1d5db; }
+    }
+  </style>
+</head>
+<body class="min-h-screen p-3 md:p-6">
+
+  <div class="max-w-7xl mx-auto space-y-5">
+
+    <!-- HEADER + LOGO -->
+    <header class="card p-4 md:p-6 border-t-8 border-emerald-500">
+      <div class="flex flex-col items-center text-center gap-3">
+        <!-- Logo Gabungan dari file lokal GitHub -->
+        <img
+          src="logo-yayasan.jpg"
+          alt="Logo Yayasan Karya Al Insan, TKIT Bina Madina, Sekolah Ramah Anak, TPA/KBIT Abata"
+          class="w-full max-w-4xl h-auto object-contain rounded-xl"
+          onerror="this.style.display='none'"
+        />
+        <div>
+          <h1 class="text-2xl md:text-3xl font-extrabold text-emerald-800">
+            Laporan Presensi Ustadzah
+          </h1>
+          <p class="text-base md:text-lg font-bold text-purple-700">
+            TPA / KBIT ABATA &bull; TKIT BINA MADINA
+          </p>
+          <p id="status-update" class="text-sm text-gray-500 mt-1">
+            Memuat data dari Google Sheets...
+          </p>
+        </div>
+      </div>
+
+      <!-- Tombol Navigasi & Muat Ulang -->
+      <div class="no-print mt-4 flex flex-wrap justify-center gap-3">
+        <a href="index.html"
+           class="btn-action bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-base px-5 py-3 rounded-xl shadow">
+          📷 Kembali ke Halaman Scan
+        </a>
+        <button onclick="muatData()"
+                class="btn-action bg-amber-400 hover:bg-amber-500 text-gray-900 font-bold text-base px-5 py-3 rounded-xl shadow">
+          🔄 Muat Ulang Data
+        </button>
+      </div>
+    </header>
+
+    <!-- KARTU RINGKASAN (4 WARNA: HIJAU, KUNING, PINK, UNGU) -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+      <div class="card p-4 md:p-5 border-b-8 border-emerald-500 bg-emerald-50">
+        <p class="text-sm md:text-base font-bold text-emerald-800">✅ Tepat Waktu</p>
+        <p id="stat-tepat" class="text-3xl md:text-4xl font-extrabold text-emerald-700 mt-1">0</p>
+        <p class="text-xs md:text-sm text-emerald-700">Masuk ≤ 07.00</p>
+      </div>
+
+      <div class="card p-4 md:p-5 border-b-8 border-amber-400 bg-amber-50">
+        <p class="text-sm md:text-base font-bold text-amber-800">⏰ Terlambat</p>
+        <p id="stat-telat" class="text-3xl md:text-4xl font-extrabold text-amber-600 mt-1">0</p>
+        <p class="text-xs md:text-sm text-amber-800">Masuk 07.01 – 12.59</p>
+      </div>
+
+      <div class="card p-4 md:p-5 border-b-8 border-pink-500 bg-pink-50">
+        <p class="text-sm md:text-base font-bold text-pink-800">📝 Izin / Sakit / Dinas</p>
+        <p id="stat-izin" class="text-3xl md:text-4xl font-extrabold text-pink-600 mt-1">0</p>
+        <p class="text-xs md:text-sm text-pink-700">Input Google Form</p>
+      </div>
+
+      <div class="card p-4 md:p-5 border-b-8 border-purple-600 bg-purple-50">
+        <p class="text-sm md:text-base font-bold text-purple-800">🏠 Sudah Pulang</p>
+        <p id="stat-pulang" class="text-3xl md:text-4xl font-extrabold text-purple-700 mt-1">0</p>
+        <p class="text-xs md:text-sm text-purple-700">Pulang ≥ 13.00</p>
+      </div>
+    </section>
+
+    <!-- PANEL FILTER LENGKAP (MUDAH DIBACA & TOMBOL BESAR) -->
+    <section class="no-print card p-4 md:p-6 border-l-8 border-purple-500 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-xl font-extrabold text-purple-800">🔍 Filter &amp; Pencarian Data</h2>
+        <button onclick="resetFilter()"
+                class="btn-action bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold text-sm px-4 py-2 rounded-lg">
+          ✖ Reset Semua Filter
+        </button>
+      </div>
+
+      <!-- Tombol Cepat Waktu -->
+      <div class="flex flex-wrap gap-2">
+        <button onclick="setPeriodeCepat('hari-ini')" class="btn-action bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold px-4 py-2 rounded-xl text-sm md:text-base">
+          📅 Hari Ini
+        </button>
+        <button onclick="setPeriodeCepat('7-hari')" class="btn-action bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold px-4 py-2 rounded-xl text-sm md:text-base">
+          7 Hari Terakhir
+        </button>
+        <button onclick="setPeriodeCepat('bulan-ini')" class="btn-action bg-pink-100 hover:bg-pink-200 text-pink-900 font-bold px-4 py-2 rounded-xl text-sm md:text-base">
+          Bulan Ini
+        </button>
+        <button onclick="setPeriodeCepat('semua')" class="btn-action bg-purple-100 hover:bg-purple-200 text-purple-900 font-bold px-4 py-2 rounded-xl text-sm md:text-base">
+          Semua Waktu
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-sm font-bold text-gray-700 mb-1">Dari Tanggal</label>
+          <input type="date" id="filter-mulai" onchange="terapkanFilter()"
+                 class="w-full p-3 text-base border-2 border-emerald-300 rounded-xl focus:outline-none focus:border-emerald-600" />
+        </div>
+        <div>
+          <label class="block text-sm font-bold text-gray-700 mb-1">Sampai Tanggal</label>
+          <input type="date" id="filter-akhir" onchange="terapkanFilter()"
+                 class="w-full p-3 text-base border-2 border-emerald-300 rounded-xl focus:outline-none focus:border-emerald-600" />
+        </div>
+        <div>
+          <label class="block text-sm font-bold text-gray-700 mb-1">Pilih Bulan</label>
+          <select id="filter-bulan" onchange="terapkanFilter()"
+                  class="w-full p-3 text-base border-2 border-amber-300 rounded-xl focus:outline-none focus:border-amber-500">
+            <option value="">-- Semua Bulan --</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-bold text-gray-700 mb-1">Jabatan</label>
+          <select id="filter-jabatan" onchange="terapkanFilter()"
+                  class="w-full p-3 text-base border-2 border-pink-300 rounded-xl focus:outline-none focus:border-pink-500">
+            <option value="">-- Semua Jabatan --</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-bold text-gray-700 mb-1">Status Kehadiran</label>
+          <select id="filter-ket" onchange="terapkanFilter()"
+                  class="w-full p-3 text-base border-2 border-purple-300 rounded-xl focus:outline-none focus:border-purple-600">
+            <option value="">-- Semua Status --</option>
+            <option value="MASUK (Tepat Waktu)">MASUK (Tepat Waktu)</option>
+            <option value="MASUK (Terlambat)">MASUK (Terlambat)</option>
+            <option value="PULANG">PULANG</option>
+            <option value="Izin">Izin</option>
+            <option value="Sakit">Sakit</option>
+            <option value="Cuti">Cuti</option>
+            <option value="Dinas">Dinas</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-bold text-gray-700 mb-1">Cari Nama Ustadzah</label>
+          <input type="text" id="filter-nama" oninput="terapkanFilter()" placeholder="Ketik nama di sini..."
+                 class="w-full p-3 text-base border-2 border-gray-300 rounded-xl focus:outline-none focus:border-purple-600" />
+        </div>
+      </div>
+
+      <!-- Tombol Export & Cetak -->
+      <div class="pt-2 flex flex-wrap gap-3">
+        <button onclick="exportExcel()"
+                class="btn-action bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-base px-5 py-3 rounded-xl shadow">
+          📥 Download Excel (.xlsx)
+        </button>
+        <button onclick="exportCSV()"
+                class="btn-action bg-pink-600 hover:bg-pink-700 text-white font-extrabold text-base px-5 py-3 rounded-xl shadow">
+          📄 Download CSV (.csv)
+        </button>
+        <button onclick="window.print()"
+                class="btn-action bg-purple-700 hover:bg-purple-800 text-white font-extrabold text-base px-5 py-3 rounded-xl shadow">
+          🖨️ Cetak Laporan
+        </button>
+      </div>
+    </section>
+
+    <!-- GRAFIK RINGKASAN -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="card p-4 md:p-5">
+        <h3 class="text-lg font-extrabold text-emerald-800 mb-3">Grafik Status Kehadiran</h3>
+        <div class="h-64 flex items-center justify-center">
+          <canvas id="chartStatus"></canvas>
+        </div>
+      </div>
+      <div class="card p-4 md:p-5">
+        <h3 class="text-lg font-extrabold text-purple-800 mb-3">Grafik Kehadiran per Jabatan</h3>
+        <div class="h-64 flex items-center justify-center">
+          <canvas id="chartJabatan"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- TABEL REKAP DETAIL -->
+    <section class="card p-4 md:p-6">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h2 class="text-xl font-extrabold text-gray-800">
+          📋 Daftar Riwayat Presensi
+        </h2>
+        <span id="info-jumlah" class="bg-purple-100 text-purple-800 font-bold text-sm px-4 py-1.5 rounded-full">
+          0 data ditampilkan
+        </span>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-base">
+          <thead>
+            <tr class="bg-emerald-600 text-white">
+              <th class="p-3 rounded-tl-xl">No</th>
+              <th class="p-3">Tanggal</th>
+              <th class="p-3">Jam</th>
+              <th class="p-3">Nama Ustadzah</th>
+              <th class="p-3">Jabatan</th>
+              <th class="p-3 rounded-tr-xl">Keterangan</th>
+            </tr>
+          </thead>
+          <tbody id="tabel-body" class="divide-y divide-gray-200">
+            <tr>
+              <td colspan="6" class="p-6 text-center text-gray-500 font-bold">
+                Sedang memuat data...
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    // URL Web App Apps Script Anda
+    const API_URL = "https://script.google.com/macros/s/AKfycbxssKcFJdes2x3iXBXo16AfbbueVKgPMX9S-dazjlnh3KSgoeednAZDwRWjNbtV7sFc/exec";
+
+    let semuaData = [];
+    let dataTersaring = [];
+    let chartStatus = null;
+    let chartJabatan = null;
+
+    // Ubah "dd/MM/yyyy" atau format tanggal sheet menjadi "yyyy-MM-dd"
+    function keISODate(tglStr) {
+      if (!tglStr) return "";
+      const s = String(tglStr).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      const parts = s.split(/[\/\-]/);
+      if (parts.length === 3) {
+        if (parts[2].length === 4) {
+          // dd/MM/yyyy
+          return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+        }
+      }
+      const d = new Date(s);
+      if (!isNaN(d.getTime())) {
+        return d.toISOString().split('T')[0];
+      }
+      return "";
+    }
+
+    async function muatData() {
+      const statusEl = document.getElementById('status-update');
+      statusEl.textContent = "⏳ Sedang mengambil data terbaru...";
+      try {
+        const res = await fetch(API_URL + "?action=report");
+        const json = await res.json();
+        if (json.status !== "success") throw new Error(json.message || "Gagal memuat");
+
+        semuaData = (json.data || []).map(row => ({
+          ...row,
+          isoDate: keISODate(row.tanggal || row.timestamp)
+        }));
+
+        isiPilihanFilter();
+        terapkanFilter();
+
+        const jamSkrg = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        statusEl.textContent = `✅ Data berhasil dimuat (${semuaData.length} catatan) • Terakhir diperbarui pukul ${jamSkrg} WIB`;
+      } catch (err) {
+        statusEl.textContent = "❌ Gagal memuat data: " + err.message;
+        document.getElementById('tabel-body').innerHTML =
+          `<tr><td colspan="6" class="p-6 text-center text-red-600 font-bold">Gagal terhubung ke Google Sheets. Pastikan Code.gs sudah di-deploy versi baru.</td></tr>`;
+      }
+    }
+
+    function isiPilihanFilter() {
+      const selBulan = document.getElementById('filter-bulan');
+      const selJabatan = document.getElementById('filter-jabatan');
+      const valBulan = selBulan.value;
+      const valJabatan = selJabatan.value;
+
+      const unikBulan = [...new Set(semuaData.map(d => d.bulan).filter(Boolean))];
+      const unikJabatan = [...new Set(semuaData.map(d => d.jabatan).filter(Boolean))].sort();
+
+      selBulan.innerHTML = `<option value="">-- Semua Bulan --</option>` +
+        unikBulan.map(b => `<option value="${b}">${b}</option>`).join('');
+      selJabatan.innerHTML = `<option value="">-- Semua Jabatan --</option>` +
+        unikJabatan.map(j => `<option value="${j}">${j}</option>`).join('');
+
+      selBulan.value = valBulan;
+      selJabatan.value = valJabatan;
+    }
+
+    function setPeriodeCepat(mode) {
+      const today = new Date();
+      const fmt = d => d.toISOString().split('T')[0];
+      const fMulai = document.getElementById('filter-mulai');
+      const fAkhir = document.getElementById('filter-akhir');
+      document.getElementById('filter-bulan').value = "";
+
+      if (mode === 'hari-ini') {
+        fMulai.value = fmt(today);
+        fAkhir.value = fmt(today);
+      } else if (mode === '7-hari') {
+        const lalu = new Date();
+        lalu.setDate(today.getDate() - 6);
+        fMulai.value = fmt(lalu);
+        fAkhir.value = fmt(today);
+      } else if (mode === 'bulan-ini') {
+        const awalBulan = new Date(today.getFullYear(), today.getMonth(), 1);
+        fMulai.value = fmt(awalBulan);
+        fAkhir.value = fmt(today);
+      } else {
+        fMulai.value = "";
+        fAkhir.value = "";
+      }
+      terapkanFilter();
+    }
+
+    function resetFilter() {
+      document.getElementById('filter-mulai').value = "";
+      document.getElementById('filter-akhir').value = "";
+      document.getElementById('filter-bulan').value = "";
+      document.getElementById('filter-jabatan').value = "";
+      document.getElementById('filter-ket').value = "";
+      document.getElementById('filter-nama').value = "";
+      terapkanFilter();
+    }
+
+    function terapkanFilter() {
+      const mulai = document.getElementById('filter-mulai').value;
+      const akhir = document.getElementById('filter-akhir').value;
+      const bulan = document.getElementById('filter-bulan').value;
+      const jabatan = document.getElementById('filter-jabatan').value;
+      const ket = document.getElementById('filter-ket').value.toLowerCase();
+      const nama = document.getElementById('filter-nama').value.toLowerCase().trim();
+
+      dataTersaring = semuaData.filter(d => {
+        if (mulai && d.isoDate && d.isoDate < mulai) return false;
+        if (akhir && d.isoDate && d.isoDate > akhir) return false;
+        if (bulan && d.bulan !== bulan) return false;
+        if (jabatan && d.jabatan !== jabatan) return false;
+        if (ket && !String(d.keterangan || '').toLowerCase().includes(ket)) return false;
+        if (nama && !String(d.nama || '').toLowerCase().includes(nama)) return false;
+        return true;
+      });
+
+      renderRingkasan();
+      renderTabel();
+      renderGrafik();
+    }
+
+    function renderRingkasan() {
+      let tepat = 0, telat = 0, izin = 0, pulang = 0;
+      dataTersaring.forEach(d => {
+        const k = String(d.keterangan || '').toUpperCase();
+        if (k.includes('TEPAT WAKTU')) tepat++;
+        else if (k.includes('TERLAMBAT')) telat++;
+        else if (k === 'PULANG') pulang++;
+        else if (k) izin++;
+      });
+      document.getElementById('stat-tepat').textContent = tepat;
+      document.getElementById('stat-telat').textContent = telat;
+      document.getElementById('stat-izin').textContent = izin;
+      document.getElementById('stat-pulang').textContent = pulang;
+    }
+
+    function badgeClass(ket) {
+      const k = String(ket || '').toUpperCase();
+      if (k.includes('TEPAT WAKTU')) return 'bg-emerald-100 text-emerald-800 border-emerald-300';
+      if (k.includes('TERLAMBAT')) return 'bg-amber-100 text-amber-800 border-amber-300';
+      if (k === 'PULANG') return 'bg-purple-100 text-purple-800 border-purple-300';
+      return 'bg-pink-100 text-pink-800 border-pink-300';
+    }
+
+    function renderTabel() {
+      const tbody = document.getElementById('tabel-body');
+      document.getElementById('info-jumlah').textContent = `${dataTersaring.length} data ditampilkan`;
+
+      if (dataTersaring.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-gray-500 font-bold">Belum ada data yang sesuai filter.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = dataTersaring.map((d, i) => `
+        <tr class="hover:bg-yellow-50">
+          <td class="p-3 font-bold text-gray-500">${i + 1}</td>
+          <td class="p-3 whitespace-nowrap font-semibold">${d.tanggal || '-'}</td>
+          <td class="p-3 whitespace-nowrap font-semibold">${d.jam || '-'}</td>
+          <td class="p-3 font-bold text-gray-900">${d.nama || '-'}</td>
+          <td class="p-3 text-gray-700">${d.jabatan || '-'}</td>
+          <td class="p-3">
+            <span class="inline-block px-3 py-1 rounded-full text-sm font-bold border ${badgeClass(d.keterangan)}">
+              ${d.keterangan || '-'}
+            </span>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function renderGrafik() {
+      let tepat = 0, telat = 0, izin = 0, pulang = 0;
+      const perJabatan = {};
+
+      dataTersaring.forEach(d => {
+        const k = String(d.keterangan || '').toUpperCase();
+        if (k.includes('TEPAT WAKTU')) tepat++;
+        else if (k.includes('TERLAMBAT')) telat++;
+        else if (k === 'PULANG') pulang++;
+        else if (k) izin++;
+
+        const j = d.jabatan || 'Lainnya';
+        perJabatan[j] = (perJabatan[j] || 0) + 1;
+      });
+
+      if (chartStatus) chartStatus.destroy();
+      chartStatus = new Chart(document.getElementById('chartStatus'), {
+        type: 'doughnut',
+        data: {
+          labels: ['Tepat Waktu', 'Terlambat', 'Izin/Sakit/Dinas', 'Pulang'],
+          datasets: [{
+            data: [tepat, telat, izin, pulang],
+            backgroundColor: ['#10b981', '#f59e0b', '#ec4899', '#7c3aed']
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom' } }
+        }
+      });
+
+      if (chartJabatan) chartJabatan.destroy();
+      const jLabels = Object.keys(perJabatan);
+      const jValues = Object.values(perJabatan);
+      chartJabatan = new Chart(document.getElementById('chartJabatan'), {
+        type: 'bar',
+        data: {
+          labels: jLabels,
+          datasets: [{
+            label: 'Jumlah Catatan',
+            data: jValues,
+            backgroundColor: ['#10b981', '#f59e0b', '#ec4899', '#7c3aed', '#34d399', '#f472b6']
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+        }
+      });
+    }
+
+    function siapExport() {
+      return dataTersaring.map((d, i) => ({
+        No: i + 1,
+        Timestamp: d.timestamp,
+        Tanggal: d.tanggal,
+        Jam: d.jam,
+        Nama: d.nama,
+        Status: d.status,
+        Jabatan: d.jabatan,
+        Keterangan: d.keterangan,
+        Bulan: d.bulan,
+        Tahun: d.tahun
+      }));
+    }
+
+    function exportExcel() {
+      if (dataTersaring.length === 0) return alert("Tidak ada data untuk diunduh.");
+      const ws = XLSX.utils.json_to_sheet(siapExport());
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Laporan Presensi");
+      XLSX.writeFile(wb, `Laporan_Presensi_Ustadzah_${new Date().toISOString().split('T')[0]}.xlsx`);
+    }
+
+    function exportCSV() {
+      if (dataTersaring.length === 0) return alert("Tidak ada data untuk diunduh.");
+      const ws = XLSX.utils.json_to_sheet(siapExport());
+      const csv = XLSX.utils.sheet_to_csv(ws);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Laporan_Presensi_Ustadzah_${new Date().toISOString().split('T')[0]}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // Muat data otomatis saat halaman dibuka
+    muatData();
+  </script>
+</body>
+</html>
